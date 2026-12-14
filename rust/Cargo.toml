@@ -1,0 +1,13 @@
+[package]
+name = "deckrec-core"
+version = "3.4.0"
+edition = "2021"
+description = "Native zero-dependency Rust helper for DeckRec Pro (fast copy+SHA256, evdev/hidraw hotkey daemon, thumbnail GC)"
+license = "MIT"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

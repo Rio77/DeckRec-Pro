@@ -1,0 +1,11 @@
+{
+  "name": "DeckRec Pro",
+  "author": "Rio77",
+  "api_version": 1,
+  "flags": ["root", "_root"],
+  "publish": {
+    "tags": ["recorder", "video", "screen-capture", "vaapi", "overlay", "steam-deck"],
+    "description": "Zero-copy VAAPI hardware screen & audio recorder with 1080p GPU upscaling, Steam Performance Overlay capture, and offline compression.",
+    "image": ""
+  }
+}

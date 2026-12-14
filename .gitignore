@@ -1,0 +1,12 @@
+node_modules/
+dist/
+dist-release/
+bin/
+build/ffmpeg-static/
+rust/target/
+__pycache__/
+*.py[cod]
+settings-local/
+.DS_Store
+ARQUITECTURA-Y-CONTEXTO.md
+BUILD-STEAMDECK-NEON.md

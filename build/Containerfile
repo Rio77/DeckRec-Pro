@@ -1,0 +1,18 @@
+FROM docker.io/library/ubuntu:22.04
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    pkg-config \
+    nasm \
+    yasm \
+    xz-utils \
+    zlib1g-dev \
+    libdrm-dev \
+    libgbm-dev \
+    libegl-dev \
+    libgles2-mesa-dev \
+    libva-dev \
+    libpulse-dev \
+    rustc \
+    cargo \
+    && rm -rf /var/lib/apt/lists/*

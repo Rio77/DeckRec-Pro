@@ -1,0 +1,469 @@
+/* DeckRec Pro — Zero-copy DRM/KMS universal plane capture. */
+#define _GNU_SOURCE
+#include "deckrec.h"
+
+#include <drm_fourcc.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <unistd.h>
+#include <xf86drm.h>
+#include <xf86drmMode.h>
+
+#ifndef DRM_RDWR
+#define DRM_RDWR O_RDWR
+#endif
+
+struct DrmCapture {
+    int fd;
+};
+
+static const char *connector_type_name(uint32_t ctype) {
+    switch (ctype) {
+    case 1: return "VGA";
+    case 2: return "DVI-I";
+    case 3: return "DVI-D";
+    case 4: return "DVI-A";
+    case 5: return "Composite";
+    case 6: return "SVIDEO";
+    case 7: return "LVDS";
+    case 8: return "Component";
+    case 9: return "9PinDIN";
+    case 10: return "DP";
+    case 11: return "HDMI-A";
+    case 12: return "HDMI-B";
+    case 13: return "TV";
+    case 14: return "eDP";
+    case 15: return "Virtual";
+    case 16: return "DSI";
+    case 17: return "DPI";
+    case DRM_MODE_CONNECTOR_WRITEBACK: return "Writeback";
+    case 19: return "SPI";
+    case 20: return "USB";
+    default: return "Display";
+    }
+}
+
+static bool is_internal_connector(uint32_t ctype) {
+    return ctype == 14 /* eDP */ || ctype == 7 /* LVDS */ ||
+           ctype == 16 /* DSI */ || ctype == 17 /* DPI */;
+}
+
+static int count_active_planes_for_crtc(int fd, const drmModePlaneRes *pres, uint32_t crtc_id) {
+    if (!pres || crtc_id == 0) return 0;
+    int count = 0;
+    for (uint32_t i = 0; i < pres->count_planes; i++) {
+        drmModePlane *plane = drmModeGetPlane(fd, pres->planes[i]);
+        if (!plane) continue;
+        if (plane->crtc_id == crtc_id && plane->fb_id != 0) {
+            count++;
+        }
+        drmModeFreePlane(plane);
+    }
+    return count;
+}
+
+static bool is_crtc_active(int fd, uint32_t crtc_id) {
+    bool active = true;
+    drmModeObjectProperties *props =
+        drmModeObjectGetProperties(fd, crtc_id, DRM_MODE_OBJECT_CRTC);
+    if (!props) return true;
+    for (uint32_t i = 0; i < props->count_props; i++) {
+        drmModePropertyRes *pr = drmModeGetProperty(fd, props->props[i]);
+        if (!pr) continue;
+        if (strcmp(pr->name, "ACTIVE") == 0) {
+            active = (props->prop_values[i] != 0);
+            drmModeFreeProperty(pr);
+            break;
+        }
+        drmModeFreeProperty(pr);
+    }
+    drmModeFreeObjectProperties(props);
+    return active;
+}
+
+static uint32_t resolve_connector_crtc_id(int fd, const drmModeConnector *conn) {
+    uint32_t crtc_id = 0;
+    if (conn->encoder_id != 0) {
+        drmModeEncoder *enc = drmModeGetEncoder(fd, conn->encoder_id);
+        if (enc) {
+            crtc_id = enc->crtc_id;
+            drmModeFreeEncoder(enc);
+        }
+    }
+    if (crtc_id == 0) {
+        for (int p = 0; p < conn->count_props; p++) {
+            drmModePropertyRes *prop = drmModeGetProperty(fd, conn->props[p]);
+            if (!prop) continue;
+            if (strcmp(prop->name, "CRTC_ID") == 0 && conn->prop_values[p] != 0) {
+                crtc_id = (uint32_t)conn->prop_values[p];
+                drmModeFreeProperty(prop);
+                break;
+            }
+            drmModeFreeProperty(prop);
+        }
+    }
+    return crtc_id;
+}
+
+static int read_panel_orientation(int fd, const drmModeConnector *conn) {
+    int orientation = 0;
+    for (int p = 0; p < conn->count_props; p++) {
+        drmModePropertyRes *prop = drmModeGetProperty(fd, conn->props[p]);
+        if (!prop) continue;
+        if (strcmp(prop->name, "panel orientation") == 0) {
+            uint64_t val = conn->prop_values[p];
+            bool matched_enum = false;
+            if (prop->enums && prop->count_enums > 0) {
+                for (int e = 0; e < prop->count_enums; e++) {
+                    if (prop->enums[e].value == val) {
+                        const char *ename = prop->enums[e].name;
+                        if (strcmp(ename, "Normal") == 0) orientation = 0;
+                        else if (strcmp(ename, "Upside Down") == 0) orientation = 1;
+                        else if (strcmp(ename, "Left Side Up") == 0) orientation = 2;
+                        else if (strcmp(ename, "Right Side Up") == 0) orientation = 3;
+                        else orientation = 0; /* e.g. "Unknown" */
+                        matched_enum = true;
+                        break;
+                    }
+                }
+            }
+            if (!matched_enum) {
+                orientation = (val <= 3) ? (int)val : 0;
+            }
+            drmModeFreeProperty(prop);
+            break;
+        }
+        drmModeFreeProperty(prop);
+    }
+    return orientation;
+}
+
+static int find_active_crtc(int fd, uint32_t *out_crtc_id, uint32_t *out_w,
+                            uint32_t *out_h, uint32_t *out_vrefresh,
+                            int *out_orientation, char *out_name, size_t name_sz,
+                            int *out_is_external) {
+    drmModeRes *res = drmModeGetResources(fd);
+    if (!res) return -1;
+
+    drmModePlaneRes *pres = drmModeGetPlaneResources(fd);
+
+    uint32_t chosen_crtc = 0;
+    uint32_t cw = 0, ch = 0, vref = 60;
+    int orientation = 0;
+    int is_ext = 0;
+    char best_name[32] = "unknown";
+    int best_score = -1;
+
+    for (int i = 0; i < res->count_connectors; i++) {
+        drmModeConnector *conn = drmModeGetConnector(fd, res->connectors[i]);
+        if (!conn) continue;
+        if (conn->connector_type == DRM_MODE_CONNECTOR_WRITEBACK ||
+            conn->connection != DRM_MODE_CONNECTED) {
+            drmModeFreeConnector(conn);
+            continue;
+        }
+
+        uint32_t crtc_id = resolve_connector_crtc_id(fd, conn);
+        if (crtc_id != 0) {
+            drmModeCrtc *crtc = drmModeGetCrtc(fd, crtc_id);
+            if (crtc && crtc->mode_valid && crtc->width > 0 && crtc->height > 0 &&
+                is_crtc_active(fd, crtc_id)) {
+                int n_planes = count_active_planes_for_crtc(fd, pres, crtc_id);
+                bool ext = !is_internal_connector(conn->connector_type);
+                int score = (n_planes > 0 ? 100 : 0) + (ext ? 10 : 0);
+                if (score > best_score) {
+                    best_score = score;
+                    chosen_crtc = crtc->crtc_id;
+                    cw = crtc->width;
+                    ch = crtc->height;
+                    vref = crtc->mode.vrefresh ? crtc->mode.vrefresh : 60;
+                    orientation = read_panel_orientation(fd, conn);
+                    is_ext = ext ? 1 : 0;
+                    snprintf(best_name, sizeof(best_name), "%s-%u",
+                             connector_type_name(conn->connector_type),
+                             conn->connector_type_id);
+                }
+            }
+            if (crtc) drmModeFreeCrtc(crtc);
+        }
+        drmModeFreeConnector(conn);
+    }
+
+    if (pres) drmModeFreePlaneResources(pres);
+    drmModeFreeResources(res);
+    if (best_score < 0) return -1;
+
+    *out_crtc_id = chosen_crtc;
+    *out_w = cw;
+    *out_h = ch;
+    *out_vrefresh = vref;
+    *out_orientation = orientation;
+    if (out_is_external) *out_is_external = is_ext;
+    if (out_name && name_sz > 0) {
+        snprintf(out_name, name_sz, "%s", best_name);
+    }
+    return 0;
+}
+
+DrmCapture *drm_capture_open(void) {
+    int chosen_fd = -1;
+    int fallback_fd = -1;
+
+    for (int idx = 0; idx < 4; idx++) {
+        char path[32];
+        snprintf(path, sizeof(path), "/dev/dri/card%d", idx);
+        int fd = open(path, O_RDWR | O_CLOEXEC);
+        if (fd < 0) continue;
+
+        if (drmSetClientCap(fd, DRM_CLIENT_CAP_UNIVERSAL_PLANES, 1) != 0 && idx == 0) {
+            fprintf(stderr, "[drm] DRM_CLIENT_CAP_UNIVERSAL_PLANES failed on %s: %s\n",
+                    path, strerror(errno));
+        }
+        if (drmSetClientCap(fd, DRM_CLIENT_CAP_ATOMIC, 1) != 0 && idx == 0) {
+            fprintf(stderr, "[drm] DRM_CLIENT_CAP_ATOMIC failed on %s: %s\n",
+                    path, strerror(errno));
+        }
+
+        uint32_t cid = 0, cw = 0, ch = 0, vr = 60;
+        int ori = 0, ext = 0;
+        char dname[32];
+        if (find_active_crtc(fd, &cid, &cw, &ch, &vr, &ori, dname, sizeof(dname), &ext) == 0) {
+            chosen_fd = fd;
+            break;
+        }
+        if (fallback_fd < 0) {
+            fallback_fd = fd;
+        } else {
+            close(fd);
+        }
+    }
+
+    if (chosen_fd >= 0 && fallback_fd >= 0) {
+        close(fallback_fd);
+        fallback_fd = -1;
+    }
+
+    int final_fd = (chosen_fd >= 0) ? chosen_fd : fallback_fd;
+    if (final_fd < 0) {
+        fprintf(stderr, "[drm] failed to open /dev/dri/card0..3: %s\n", strerror(errno));
+        return NULL;
+    }
+
+    DrmCapture *cap = calloc(1, sizeof(*cap));
+    if (!cap) {
+        close(final_fd);
+        return NULL;
+    }
+    cap->fd = final_fd;
+    return cap;
+}
+
+void drm_capture_close(DrmCapture *cap) {
+    if (!cap) return;
+    if (cap->fd >= 0) close(cap->fd);
+    free(cap);
+}
+
+int drm_capture_probe(DrmCapture *cap, uint32_t *out_crtc_w, uint32_t *out_crtc_h,
+                      uint32_t *out_vrefresh, int *out_orientation,
+                      char *out_name, size_t name_sz, int *out_is_external) {
+    if (!cap) return -1;
+    uint32_t crtc_id = 0;
+    return find_active_crtc(cap->fd, &crtc_id, out_crtc_w, out_crtc_h,
+                            out_vrefresh, out_orientation, out_name, name_sz,
+                            out_is_external);
+}
+
+static void close_gem_handle(int fd, uint32_t handle) {
+    if (handle == 0) return;
+    struct drm_gem_close gc;
+    memset(&gc, 0, sizeof(gc));
+    gc.handle = handle;
+    drmIoctl(fd, DRM_IOCTL_GEM_CLOSE, &gc);
+}
+
+static int cmp_planes_zpos(const void *a, const void *b) {
+    const CapturedPlane *pa = (const CapturedPlane *)a;
+    const CapturedPlane *pb = (const CapturedPlane *)b;
+    /* Primary below everything else if zpos ties */
+    if (pa->zpos != pb->zpos) return (pa->zpos < pb->zpos) ? -1 : 1;
+    int ra = (pa->plane_type == 1) ? 0 : (pa->plane_type == 0 ? 1 : 2);
+    int rb = (pb->plane_type == 1) ? 0 : (pb->plane_type == 0 ? 1 : 2);
+    return ra - rb;
+}
+
+int drm_capture_grab(DrmCapture *cap, int include_overlays, int include_cursor,
+                     CapturedFrame *out_frame) {
+    memset(out_frame, 0, sizeof(*out_frame));
+    if (!cap) return -1;
+
+    uint32_t crtc_id = 0;
+    if (find_active_crtc(cap->fd, &crtc_id, &out_frame->crtc_w, &out_frame->crtc_h,
+                         &out_frame->vrefresh, &out_frame->panel_orientation,
+                         out_frame->display_name, sizeof(out_frame->display_name),
+                         &out_frame->is_external) != 0) {
+        return -1;
+    }
+
+    drmModePlaneRes *pres = drmModeGetPlaneResources(cap->fd);
+    if (!pres) return -1;
+
+    for (uint32_t i = 0; i < pres->count_planes && out_frame->num_planes < DECKREC_MAX_PLANES; i++) {
+        drmModePlane *plane = drmModeGetPlane(cap->fd, pres->planes[i]);
+        if (!plane) continue;
+        if (plane->crtc_id != crtc_id || plane->fb_id == 0) {
+            drmModeFreePlane(plane);
+            continue;
+        }
+
+        int ptype = 1;
+        uint64_t zpos = 0;
+        uint64_t plane_rot = DRM_MODE_ROTATE_0;
+        int64_t crtc_x = 0, crtc_y = 0;
+        uint64_t crtc_w = out_frame->crtc_w, crtc_h = out_frame->crtc_h;
+        uint64_t src_x = 0, src_y = 0, src_w = 0, src_h = 0;
+
+        drmModeObjectProperties *props =
+            drmModeObjectGetProperties(cap->fd, plane->plane_id, DRM_MODE_OBJECT_PLANE);
+        if (props) {
+            for (uint32_t j = 0; j < props->count_props; j++) {
+                drmModePropertyRes *pr = drmModeGetProperty(cap->fd, props->props[j]);
+                if (!pr) continue;
+                uint64_t val = props->prop_values[j];
+                if (strcmp(pr->name, "type") == 0) ptype = (int)val;
+                else if (strcmp(pr->name, "zpos") == 0) zpos = val;
+                else if (strcmp(pr->name, "rotation") == 0) plane_rot = val;
+                else if (strcmp(pr->name, "CRTC_X") == 0) crtc_x = (int64_t)(int32_t)val;
+                else if (strcmp(pr->name, "CRTC_Y") == 0) crtc_y = (int64_t)(int32_t)val;
+                else if (strcmp(pr->name, "CRTC_W") == 0) crtc_w = val;
+                else if (strcmp(pr->name, "CRTC_H") == 0) crtc_h = val;
+                else if (strcmp(pr->name, "SRC_X") == 0) src_x = val;
+                else if (strcmp(pr->name, "SRC_Y") == 0) src_y = val;
+                else if (strcmp(pr->name, "SRC_W") == 0) src_w = val;
+                else if (strcmp(pr->name, "SRC_H") == 0) src_h = val;
+                drmModeFreeProperty(pr);
+            }
+            drmModeFreeObjectProperties(props);
+        }
+
+        if ((plane_rot & DRM_MODE_ROTATE_MASK) == 0) {
+            plane_rot |= DRM_MODE_ROTATE_0;
+        }
+
+        if ((ptype == 0 && !include_overlays) || (ptype == 2 && !include_cursor) ||
+            crtc_w == 0 || crtc_h == 0) {
+            drmModeFreePlane(plane);
+            continue;
+        }
+
+        drmModeFB2 *fb2 = drmModeGetFB2(cap->fd, plane->fb_id);
+        if (!fb2) {
+            drmModeFreePlane(plane);
+            continue;
+        }
+
+        CapturedPlane cp;
+        memset(&cp, 0, sizeof(cp));
+        for (int k = 0; k < DECKREC_MAX_DMABUF_PLANES; k++) cp.fds[k] = -1;
+        cp.fourcc = fb2->pixel_format;
+        cp.fb_w = fb2->width;
+        cp.fb_h = fb2->height;
+        cp.zpos = zpos;
+        cp.plane_rotation = plane_rot;
+        cp.plane_type = ptype;
+        cp.is_opaque = (ptype == 1);
+
+        if (fb2->width > 0 && fb2->height > 0) {
+            float sx = (float)(src_x >> 16);
+            float sy = (float)(src_y >> 16);
+            float sw = (src_w > 0) ? (float)(src_w >> 16) : (float)fb2->width;
+            float sh = (src_h > 0) ? (float)(src_h >> 16) : (float)fb2->height;
+            cp.src_x = sx / (float)fb2->width;
+            cp.src_y = sy / (float)fb2->height;
+            cp.src_w = sw / (float)fb2->width;
+            cp.src_h = sh / (float)fb2->height;
+        }
+        cp.crtc_x = (float)crtc_x / (float)out_frame->crtc_w;
+        cp.crtc_y = (float)crtc_y / (float)out_frame->crtc_h;
+        cp.crtc_w = (float)crtc_w / (float)out_frame->crtc_w;
+        cp.crtc_h = (float)crtc_h / (float)out_frame->crtc_h;
+
+        bool export_ok = true;
+        uint32_t unique_handles[DECKREC_MAX_DMABUF_PLANES] = {0};
+        int unique_fds[DECKREC_MAX_DMABUF_PLANES] = {-1, -1, -1, -1};
+        int n_unique = 0;
+
+        for (int k = 0; k < DECKREC_MAX_DMABUF_PLANES; k++) {
+            uint32_t h = fb2->handles[k];
+            if (h == 0) break;
+            cp.num_planes = k + 1;
+            cp.offsets[k] = fb2->offsets[k];
+            cp.pitches[k] = fb2->pitches[k];
+            cp.modifiers[k] = fb2->modifier;
+
+            int found_fd = -1;
+            for (int u = 0; u < n_unique; u++) {
+                if (unique_handles[u] == h) {
+                    found_fd = dup(unique_fds[u]);
+                    break;
+                }
+            }
+            if (found_fd < 0) {
+                if (drmPrimeHandleToFD(cap->fd, h, DRM_CLOEXEC, &found_fd) != 0) {
+                    export_ok = false;
+                    break;
+                }
+                unique_handles[n_unique] = h;
+                unique_fds[n_unique] = found_fd;
+                n_unique++;
+                cp.fds[k] = dup(found_fd);
+                if (cp.fds[k] < 0) {
+                    export_ok = false;
+                    break;
+                }
+            } else {
+                cp.fds[k] = found_fd;
+            }
+        }
+
+        for (int u = 0; u < n_unique; u++) {
+            if (unique_fds[u] >= 0) close(unique_fds[u]);
+            close_gem_handle(cap->fd, unique_handles[u]);
+        }
+
+        drmModeFreeFB2(fb2);
+        drmModeFreePlane(plane);
+
+        if (export_ok && cp.num_planes > 0) {
+            out_frame->planes[out_frame->num_planes++] = cp;
+        } else {
+            for (int k = 0; k < DECKREC_MAX_DMABUF_PLANES; k++) {
+                if (cp.fds[k] >= 0) close(cp.fds[k]);
+            }
+        }
+    }
+
+    drmModeFreePlaneResources(pres);
+
+    if (out_frame->num_planes > 1) {
+        qsort(out_frame->planes, (size_t)out_frame->num_planes, sizeof(CapturedPlane), cmp_planes_zpos);
+    }
+    return (out_frame->num_planes > 0) ? 0 : -1;
+}
+
+void drm_capture_release_frame(CapturedFrame *frame) {
+    if (!frame) return;
+    for (int i = 0; i < frame->num_planes; i++) {
+        for (int k = 0; k < DECKREC_MAX_DMABUF_PLANES; k++) {
+            if (frame->planes[i].fds[k] >= 0) {
+                close(frame->planes[i].fds[k]);
+                frame->planes[i].fds[k] = -1;
+            }
+        }
+    }
+    frame->num_planes = 0;
+}
