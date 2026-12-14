@@ -1,45 +1,47 @@
 # DeckRec Pro
 
-Plugin de grabación, edición y exportación inalámbrica para **Decky Loader** en Steam Deck (SteamOS). Interfaz disponible automáticamente en español o inglés según el idioma de la consola.
+> 🌐 [Leer en Español](README.es.md)
+
+Hardware screen & audio recorder, library, editor, and wireless exporter plugin for **Decky Loader** on Steam Deck (SteamOS). Automatically adapts its interface to English or Spanish based on your Steam Deck language.
 
 ---
 
-## Grabación y Replay
+## Recording & Replay
 
-- **Captura por hardware de bajo impacto:** Graba gameplay fluido (30, 40, 45, 60 o 90 FPS) en resolución actual o reescalada por GPU a **1080p** (sin recorte, recorte 16:9 o estirar) y **1200p**, con perfiles MP4 Alta Calidad, MP4 Ultra o MKV Master.
-- **Auto-orientación y monitores externos:** Detecta automáticamente la rotación de la pantalla interna o de pantallas externas conectadas por HDMI/DisplayPort (con ajuste manual opcional).
-- **Overlays y audio:** Captura opcional de estadísticas de rendimiento de Steam (FPS, RAM, VRAM, frametime) y cursor, audio del sistema y micrófono con ganancia regulable y pistas separadas.
-- **Instant Replay y marcadores en vivo:** Buffer opcional de **30, 60 o 120 segundos** (solo consume recursos cuando está iniciado) y botón **★** para marcar momentos clave durante la partida.
-- **Atajos configurables y Acceso Rápido:** Asigna iniciar/detener grabación (o guardar Replay) a **L4, L5, R4 o R5** de forma global o independiente por juego, además del atajo de teclado `Ctrl + Shift + F9`. Incluye opción **Acceso Rápido** para fijar DeckRec directo en la barra lateral `···`.
-- **Almacenamiento flexible y recuperación:** Guarda en el SSD interno (`~/Videos/DeckRec`), tarjeta microSD o discos externos, con recuperación automática de grabaciones interrumpidas.
-
----
-
-## Biblioteca, Reproductor y Edición
-
-- **Vistas de Videos e Imágenes:** Organización por juego, filtros (todos, juego actual, comprimidos y sin comprimir), ordenación y vista previa animada opcional.
-- **Reproductor fullscreen estilo Steam:** Pantalla limpia sin HUD, velocidad de reproducción (`0.5×`–`2×`), mute, saltos rápidos (`L1/R1` ±10 s, `L2/R2` ±30 s), gestión de marcadores `★`, avance fotograma a fotograma en pausa (`-1f / +1f`) y captura directa en PNG.
-- **Recorte sin pérdida y GIF animado:** Marca inicio y fin para guardar un nuevo clip (o reemplazar el original) al instante sin recodificar, o exporta tramos cortos (≤ 15 s) como **GIF animado** hacia la galería de Imágenes.
-- **Visor de imágenes y portadas personalizadas:** Navegación con zoom y opción para asignar cualquier foto o GIF como miniatura personalizada de un video (con restauración a miniatura automática en el menú del clip).
-- **Acciones por lote (`X`) y limpieza:** Comprime en cola en segundo plano (H.265 10-bit, H.264 o preset rápido **Compartir 25MB**), **une 2 o más clips compatibles** en un solo video sin recodificar, exporta o elimina en lote. Al final de la biblioteca muestra el **Espacio por juego** con botón directo para comprimir los clips pendientes de cada título.
+- **Low-impact hardware capture:** Smooth gameplay recording (30, 40, 45, 60, or 90 FPS) at current screen resolution or GPU-upscaled **1080p** (fit, 16:9 crop, or stretch) and **1200p**, with High Quality MP4, Ultra MP4, and Master MKV profiles.
+- **Auto-orientation & external displays:** Automatically detects screen rotation for the built-in panel or external HDMI/DisplayPort monitors (with optional manual override).
+- **Overlays & audio:** Optional capture of Steam Performance Overlay (FPS, RAM, VRAM, frametime) and cursor, system audio, and microphone mixing with adjustable gain and separate audio tracks.
+- **Instant Replay & live bookmarks:** Optional **30, 60, or 120 s** replay buffer (only uses resources while actively started) plus a live **★** button to bookmark key moments mid-game.
+- **Configurable shortcuts & Quick Access:** Bind start/stop recording (or save Replay) to **L4, L5, R4, or R5** globally or per game, plus `Ctrl + Shift + F9` on keyboard. Includes a **Quick Access** option to pin DeckRec directly in Steam's `···` sidebar.
+- **Flexible storage & recovery:** Save to internal SSD (`~/Videos/DeckRec`), microSD card, or external drives, with automatic recovery for interrupted recordings.
 
 ---
 
-## Exportar
+## Library, Player & Editing
 
-- **Wi-Fi / LAN sin cables:** Comparte videos, capturas y GIFs al móvil o PC mediante código **QR y PIN** en tu red local, con descarga individual o en ZIP y cierre automático al finalizar.
-- **USB / microSD:** Copia verificada con SHA-256 hacia unidades externas en la carpeta `DeckRec`, con soporte para montar y desmontar volúmenes de forma segura desde el propio plugin.
+- **Videos & Images views:** Organized by game with filters (all, current game, compressed, uncompressed), sorting, and an optional animated preview toggle.
+- **Fullscreen Steam-style player:** Clean HUD-free fullscreen mode, playback speed (`0.5×`–`2×`), mute, quick jumps (`L1/R1` ±10 s, `L2/R2` ±30 s), `★` bookmark navigation, frame-by-frame stepping while paused (`-1f / +1f`), and instant PNG frame capture.
+- **Lossless trim & animated GIFs:** Mark start and end points to save a new clip (or replace the original) instantly without re-encoding, or export short segments (≤ 15 s) as **animated GIFs** into your Images gallery.
+- **Image viewer & custom video covers:** Zoomable viewer for PNG snapshots and GIFs, with the option to set any image as a custom thumbnail for any video (and restore the automatic thumbnail from the video menu).
+- **Batch actions (`X`) & storage cleanup:** Queue background compression (10-bit H.265, H.264, or quick **Share 25MB** preset), **merge 2+ compatible clips losslessly**, batch export, or batch delete. Includes a **Storage by Game** breakdown at the bottom of the library with 1-click compression for raw clips.
 
 ---
 
-## Instalación en Steam Deck
+## Export
 
-### Desde ZIP (sin terminal)
-1. Descarga `DeckRec-Pro-v4.1.0.zip` desde la sección **Releases**.
-2. En Modo Gaming ve a **Decky → Ajustes (tuerca) → Desarrollador → Instalar plugin desde archivo ZIP** y elige el archivo descargado.
+- **Wireless Wi-Fi / LAN transfer:** Share videos, snapshots, and GIFs to your phone or PC via **QR code and PIN** over your local network, individually or as a ZIP, with automatic shutdown once finished.
+- **USB / microSD copy:** SHA-256 verified copy to external drives under the `DeckRec` folder, including safe mount and unmount directly from the plugin.
 
-### Compilación desde código fuente
-Requiere `podman` y `python3` en SteamOS / Linux:
+---
+
+## Installation on Steam Deck
+
+### From ZIP (no terminal required)
+1. Download `DeckRec-Pro-v4.1.0.zip` from **Releases**.
+2. In Gaming Mode, open **Decky → Settings (gear icon) → Developer → Install Plugin from ZIP** and select the downloaded file.
+
+### Building from source
+Requires `podman` and `python3` on SteamOS / Linux:
 ```bash
 bash scripts/build_steamdeck.sh
 sudo ./install.sh
