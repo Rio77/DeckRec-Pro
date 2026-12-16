@@ -1,6 +1,15 @@
-<a href="https://ko-fi.com/C0C81CJ3BJ">
-  <img src="https://img.shields.io/badge/♥%20Ko--fi-Support%20the%20project-ff5e5b?style=flat&logo=ko-fi&logoColor=white" alt="Support the project">
-</a>
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/78e0ce2a-a76b-4346-991e-150c32e31277"
+       width="220"
+       alt="Steam Deck Recorder Logo">
+</p>
+
+<p align="center">
+  <a href="https://ko-fi.com/C0C81CJ3BJ">
+    <img src="https://img.shields.io/badge/♥%20Ko--fi-Support%20me-5667f1?style=flat"
+         alt="Support me on Ko-fi">
+  </a>
+</p>
 
 # DeckRec Pro
 
