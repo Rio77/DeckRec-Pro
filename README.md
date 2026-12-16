@@ -1,5 +1,7 @@
 # DeckRec Pro
 
+[![Ko-fi](https://img.shields.io/badge/♥-Ko--fi-555555?style=flat&logo=ko-fi&logoColor=white)](https://ko-fi.com/C0C81CJ3BJ)
+
 > 🌐 [Leer en Español](README.es.md)
 
 Hardware screen & audio recorder, library, editor, and wireless exporter plugin for **Decky Loader** on Steam Deck (SteamOS). Automatically adapts its interface to English or Spanish based on your Steam Deck language.
