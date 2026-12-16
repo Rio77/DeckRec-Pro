@@ -1,6 +1,8 @@
-# DeckRec Pro
+<a href="https://ko-fi.com/C0C81CJ3BJ">
+  <img src="https://img.shields.io/badge/♥%20Ko--fi-Support%20the%20project-ff5e5b?style=flat&logo=ko-fi&logoColor=white" alt="Support the project">
+</a>
 
-[![Ko-fi](https://img.shields.io/badge/♥-Ko--fi-555555?style=flat&logo=ko-fi&logoColor=white)](https://ko-fi.com/C0C81CJ3BJ)
+# DeckRec Pro
 
 > 🌐 [Leer en Español](README.es.md)
 
