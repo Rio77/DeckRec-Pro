@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://github.com/user-attachments/assets/78e0ce2a-a76b-4346-991e-150c32e31277"
+  <img src="DeckRec-Pro.png"
        width="220"
        alt="Steam Deck Recorder Logo">
 </p>
