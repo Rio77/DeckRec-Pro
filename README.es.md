@@ -17,6 +17,22 @@
 
 Plugin de grabación, edición y exportación inalámbrica para **Decky Loader** en Steam Deck (SteamOS). Interfaz disponible automáticamente en español o inglés según el idioma de la consola.
 
+<p align="center">
+  <a href="docs/screenshots/record.svg"><img src="docs/screenshots/record.svg" width="21%" alt="Controles de grabación y acceso con el botón trasero"></a>
+  <a href="docs/screenshots/player.jpg"><img src="docs/screenshots/player.jpg" width="52%" alt="Reproducción, recorte y marcadores de video"></a>
+  <a href="docs/screenshots/videos.svg"><img src="docs/screenshots/videos.svg" width="21%" alt="Biblioteca de videos"></a>
+</p>
+
+<details>
+  <summary>Más en modo juego · Capturas, almacenamiento y exportación</summary>
+
+<p align="center">
+  <a href="docs/screenshots/images.svg"><img src="docs/screenshots/images.svg" width="21%" alt="Capturas y espacio por juego"></a>
+  <a href="docs/screenshots/viewer.jpg"><img src="docs/screenshots/viewer.jpg" width="52%" alt="Visor de capturas con zoom y selección de portada"></a>
+  <a href="docs/screenshots/export.svg"><img src="docs/screenshots/export.svg" width="21%" alt="Compartir por Wi-Fi o copiar a USB o microSD"></a>
+</p>
+</details>
+
 ---
 
 ## Grabación y Replay

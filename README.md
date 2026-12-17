@@ -17,6 +17,22 @@
 
 Hardware screen & audio recorder, library, editor, and wireless exporter plugin for **Decky Loader** on Steam Deck (SteamOS). Automatically adapts its interface to English or Spanish based on your Steam Deck language.
 
+<p align="center">
+  <a href="docs/screenshots/record.svg"><img src="docs/screenshots/record.svg" width="21%" alt="Recording controls and rear button shortcut"></a>
+  <a href="docs/screenshots/player.jpg"><img src="docs/screenshots/player.jpg" width="52%" alt="Video playback, trimming and bookmarks"></a>
+  <a href="docs/screenshots/videos.svg"><img src="docs/screenshots/videos.svg" width="21%" alt="Video library"></a>
+</p>
+
+<details>
+  <summary>More in Gaming Mode · Screenshots, storage and export</summary>
+
+<p align="center">
+  <a href="docs/screenshots/images.svg"><img src="docs/screenshots/images.svg" width="21%" alt="Screenshot library and storage by game"></a>
+  <a href="docs/screenshots/viewer.jpg"><img src="docs/screenshots/viewer.jpg" width="52%" alt="Screenshot viewer with zoom and cover selection"></a>
+  <a href="docs/screenshots/export.svg"><img src="docs/screenshots/export.svg" width="21%" alt="Share over Wi-Fi or copy to USB or microSD"></a>
+</p>
+</details>
+
 ---
 
 ## Recording & Replay
