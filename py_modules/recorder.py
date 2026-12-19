@@ -401,7 +401,11 @@ class RecorderManager:
         result: dict[str, Any] | None = None
         err_msg = ""
         try:
-            if is_replay:
+            if ret == 41:
+                if temp_out:
+                    temp_out.unlink(missing_ok=True)
+                err_msg = "No usable display image. Check the active screen."
+            elif is_replay:
                 # Replay buffer session ended cleanly (no single continuous file)
                 result = None
             elif temp_out is not None and final_out is not None and temp_out.is_file() and temp_out.stat().st_size > 0:
@@ -429,6 +433,8 @@ class RecorderManager:
         except Exception as exc:
             err_msg = str(exc)
         finally:
+            if ret in (42, 43) and not err_msg:
+                err_msg = "Display disconnected." if ret == 42 else "Capture interrupted."
             if status_file:
                 status_file.unlink(missing_ok=True)
             if stderr_log and not err_msg:
@@ -448,7 +454,7 @@ class RecorderManager:
                 self._selftest_active = False
                 if result is not None:
                     self._last_completed = result
-                    self._last_error = ""
+                    self._last_error = err_msg
                 elif err_msg:
                     self._last_error = err_msg
                 self._live_status = {}
@@ -664,7 +670,10 @@ class RecorderManager:
             self._settings = cfg
 
             # Brief startup health check so immediate errors surface cleanly
-            time.sleep(0.08)
+            for _ in range(100):
+                if proc.poll() is not None or (status_file.exists() and status_file.stat().st_size > 0):
+                    break
+                time.sleep(0.02)
             rc = proc.poll()
             if rc is not None and selftest_sec is None:
                 self._finish_process(proc, rc)

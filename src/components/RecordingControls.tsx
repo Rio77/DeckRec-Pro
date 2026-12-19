@@ -285,7 +285,7 @@ export const RecordingControls: React.FC<Props> = ({
 
       {recorder.last_error ? (
         <PanelSectionRow>
-          <StatusBanner tone="error" title="Error" body={recorder.last_error} />
+          <StatusBanner tone="error" title="Error" body={T.captureNotice(recorder.last_error)} />
         </PanelSectionRow>
       ) : null}
 

@@ -22,12 +22,14 @@ typedef struct {
     size_t rpos;
     size_t wpos;
     size_t count;
+    bool muted;
     pthread_mutex_t mu;
 } FloatRing;
 
 static void ring_init(FloatRing *r) {
     memset(r->buf, 0, sizeof(r->buf));
     r->rpos = r->wpos = r->count = 0;
+    r->muted = false;
     pthread_mutex_init(&r->mu, NULL);
 }
 
@@ -37,6 +39,7 @@ static void ring_destroy(FloatRing *r) {
 
 static void ring_push(FloatRing *r, const float *samples, size_t frames) {
     pthread_mutex_lock(&r->mu);
+    if (r->muted) { pthread_mutex_unlock(&r->mu); return; }
     for (size_t i = 0; i < frames; i++) {
         if (r->count == RING_CAP_FRAMES) {
             r->rpos = (r->rpos + 1) % RING_CAP_FRAMES;
@@ -362,6 +365,18 @@ AudioCapture *audio_capture_start(MuxSink *mux_sink,
     }
     ac->threads_started = true;
     return ac;
+}
+
+void audio_capture_mute(AudioCapture *ac, bool mute) {
+    if (!ac) return;
+    FloatRing *rings[] = { ac->sys_bind.ring, ac->mic_bind.ring };
+    for (int i = 0; i < 2; ++i) {
+        FloatRing *r = rings[i];
+        pthread_mutex_lock(&r->mu);
+        r->muted = mute;
+        r->count = r->wpos = r->rpos = 0;
+        pthread_mutex_unlock(&r->mu);
+    }
 }
 
 void audio_capture_stop_and_flush(AudioCapture *ac) {

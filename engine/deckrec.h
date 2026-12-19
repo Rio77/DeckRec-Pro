@@ -148,7 +148,7 @@ void drm_capture_release_frame(CapturedFrame *frame);
 
 /* GLES2 / GBM / VAAPI VPP zero-copy compositor & scaler */
 typedef struct GlVaapiPipeline GlVaapiPipeline;
-GlVaapiPipeline *gl_vaapi_create(AVBufferRef *va_hw_dev, int out_w, int out_h,
+GlVaapiPipeline *gl_vaapi_create(const char *node, AVBufferRef *va_hw_dev, int out_w, int out_h,
                                  ResMode res_mode, RotationMode rot_override,
                                  int fallback_rotation, int selftest_plane_rot);
 void gl_vaapi_destroy(GlVaapiPipeline *pipe);
@@ -170,6 +170,8 @@ AudioCapture *audio_capture_start(MuxSink *mux_sink,
                                   float mic_gain,
                                   int separate_audio_tracks,
                                   int selftest_tone);
+const char *drm_capture_node(DrmCapture *cap);
+void audio_capture_mute(AudioCapture *ac, bool mute);
 void audio_capture_stop_and_flush(AudioCapture *ac);
 
 /* Helper shared timing/status */

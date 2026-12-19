@@ -517,13 +517,14 @@ int main(int argc, char **argv) {
 
     /* Create FFmpeg VAAPI hardware device */
     AVBufferRef *va_hw_dev = NULL;
-    if (av_hwdevice_ctx_create(&va_hw_dev, AV_HWDEVICE_TYPE_VAAPI, "/dev/dri/renderD128", NULL, 0) < 0) {
-        fprintf(stderr, "[main] failed to open VAAPI device /dev/dri/renderD128\n");
+    const char *node = drm ? drm_capture_node(drm) : "/dev/dri/renderD128";
+    if (av_hwdevice_ctx_create(&va_hw_dev, AV_HWDEVICE_TYPE_VAAPI, node, NULL, 0) < 0) {
+        fprintf(stderr, "[main] failed to open matching VAAPI device\n");
         if (drm) drm_capture_close(drm);
         return 1;
     }
 
-    GlVaapiPipeline *glp = gl_vaapi_create(va_hw_dev, out_w, out_h, cfg.res_mode, cfg.rotation,
+    GlVaapiPipeline *glp = gl_vaapi_create(node, va_hw_dev, out_w, out_h, cfg.res_mode, cfg.rotation,
                                            cfg.fallback_rotation, cfg.selftest_plane_rot);
     if (!glp) {
         av_buffer_unref(&va_hw_dev);
@@ -595,6 +596,19 @@ int main(int argc, char **argv) {
         }
     }
 
+    /* Require a real exported, importable image before creating any output. */
+    if (drm) {
+        CapturedFrame probe;
+        if (drm_capture_grab(drm, cfg.include_overlays, cfg.include_cursor, &probe))
+            return 41;
+        AVFrame *check = av_frame_alloc();
+        bool ok = check && av_hwframe_get_buffer(venc->hw_frames_ctx, check, 0) >= 0 &&
+            gl_vaapi_render_and_convert(glp, &probe, false, cfg.include_overlays, 0, check) == 0;
+        drm_capture_release_frame(&probe);
+        av_frame_free(&check);
+        if (!ok) return 41;
+    }
+
     MuxSink sink;
     memset(&sink, 0, sizeof(sink));
     pthread_mutex_init(&sink.mu, NULL);
@@ -644,6 +658,8 @@ int main(int argc, char **argv) {
     write_status_json(cfg.status_file, 0, 0.0, 0, 0.0, out_w, out_h, vcodec_name,
                       0, 0, display_name, detected_rotation);
 
+    uint64_t lost_since = 0;
+    int result = 0;
     while (!g_stop) {
         if (g_dump_replay && replay_mode) {
             pthread_mutex_lock(&sink.mu);
@@ -661,9 +677,18 @@ int main(int argc, char **argv) {
         CapturedFrame cf;
         memset(&cf, 0, sizeof(cf));
         if (!cfg.selftest) {
+            if (lost_since && now_ns - lost_since >= 5000000000ULL) {
+                result = 42;
+                break;
+            }
             if (drm_capture_grab(drm, cfg.include_overlays, cfg.include_cursor, &cf) != 0) {
-                dropped++;
-                struct timespec slp = { .tv_sec = 0, .tv_nsec = 4000000 };
+                if (!lost_since) {
+                    lost_since = now_ns;
+                    audio_capture_mute(ac, true);
+                }
+                ++dropped;
+                /* Preserve timestamps: the player holds the preceding frame. */
+                struct timespec slp = { .tv_nsec = 250000000 };
                 nanosleep(&slp, NULL);
                 continue;
             }
@@ -679,6 +704,7 @@ int main(int argc, char **argv) {
 
         if (av_hwframe_get_buffer(venc->hw_frames_ctx, hw_frame, 0) < 0) {
             if (!cfg.selftest) drm_capture_release_frame(&cf);
+            result = 43;
             break;
         }
 
@@ -687,16 +713,22 @@ int main(int argc, char **argv) {
         if (!cfg.selftest) drm_capture_release_frame(&cf);
 
         if (rc == 0) {
+            if (lost_since) {
+                audio_capture_mute(ac, false);
+                lost_since = 0;
+            }
             int64_t pts = (int64_t)(((double)(deckrec_mono_ns() - t0_ns) / 1e9) * cfg.fps + 0.5);
             if (pts <= last_pts) pts = last_pts + 1;
             last_pts = pts;
             hw_frame->pts = pts;
-            if (avcodec_send_frame(venc, hw_frame) >= 0) {
-                drain_video_packets(venc, &sink);
+            if (avcodec_send_frame(venc, hw_frame) < 0 || drain_video_packets(venc, &sink) < 0) {
+                result = 43;
+                break;
             }
             frame_idx++;
         } else {
-            dropped++;
+            result = 43;
+            break;
         }
         av_frame_unref(hw_frame);
 
@@ -747,5 +779,5 @@ int main(int argc, char **argv) {
     gl_vaapi_destroy(glp);
     av_buffer_unref(&va_hw_dev);
     if (drm) drm_capture_close(drm);
-    return 0;
+    return frame_idx ? result : 41;
 }

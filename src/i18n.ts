@@ -125,6 +125,11 @@ function buildStrings(isEs: boolean) {
       master_ultra: isEs ? "Master Máxima Calidad (MKV QP13 + FLAC)" : "Master Ultra (MKV QP13 + FLAC)",
     },
     overlays: isEs ? "Incluir superposiciones de Steam" : "Include Steam Overlays",
+    captureNotice: (msg: string) => isEs ? ({
+      "Display disconnected.": "Se desconectó la pantalla. Se detuvo la captura.",
+      "Capture interrupted.": "Se interrumpió la captura.",
+      "No usable display image. Check the active screen.": "No se pudo capturar la imagen. Revisá la pantalla activa.",
+    } as Record<string, string>)[msg] ?? msg : msg,
     overlaysDesc: isEs ? "Graba estadísticas (FPS, RAM, etc.) y avisos cuando Steam los muestra en capas separadas." : "Record stats (FPS, RAM, etc.) and notifications when Steam displays them on separate layers.",
     audioSystem: isEs ? "Grabar audio del sistema" : "Record System Audio",
     audioMic: isEs ? "Mezclar micrófono" : "Mix Microphone",

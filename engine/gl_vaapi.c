@@ -543,7 +543,7 @@ static void create_selftest_textures(GlVaapiPipeline *p) {
     glBindTexture(GL_TEXTURE_2D, 0);
 }
 
-GlVaapiPipeline *gl_vaapi_create(AVBufferRef *va_hw_dev, int out_w, int out_h,
+GlVaapiPipeline *gl_vaapi_create(const char *node, AVBufferRef *va_hw_dev, int out_w, int out_h,
                                  ResMode res_mode, RotationMode rot_override,
                                  int fallback_rotation, int selftest_plane_rot) {
     GlVaapiPipeline *p = calloc(1, sizeof(*p));
@@ -567,9 +567,9 @@ GlVaapiPipeline *gl_vaapi_create(AVBufferRef *va_hw_dev, int out_w, int out_h,
     AVVAAPIDeviceContext *vactx = (AVVAAPIDeviceContext *)hwdev->hwctx;
     p->va_dpy = vactx->display;
 
-    p->render_fd = open("/dev/dri/renderD128", O_RDWR | O_CLOEXEC);
+    p->render_fd = open(node, O_RDWR | O_CLOEXEC | O_NOFOLLOW);
     if (p->render_fd < 0) {
-        fprintf(stderr, "[gl] cannot open /dev/dri/renderD128: %s\n", strerror(errno));
+        fprintf(stderr, "[gl] cannot open matching render device: %s\n", strerror(errno));
         goto fail;
     }
     p->gbm = gbm_create_device(p->render_fd);

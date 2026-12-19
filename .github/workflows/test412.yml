@@ -1,0 +1,44 @@
+name: DeckRec Linux test
+on:
+  push:
+    branches: [test/perf-412]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libdrm-dev libgbm-dev libegl-dev libgles-dev libva-dev libpulse-dev nasm ffmpeg
+          git clone --depth 1 --branch n6.1.2 https://github.com/FFmpeg/FFmpeg.git /tmp/av
+          cd /tmp/av
+          ./configure --prefix=/tmp/static --disable-autodetect --disable-everything --disable-network --disable-programs --disable-doc --disable-debug --disable-x86asm --disable-avdevice --disable-avfilter --disable-swscale --disable-postproc --enable-vaapi --enable-libdrm --enable-encoder=h264_vaapi,aac,flac --enable-muxer=mp4,matroska --enable-protocol=file --enable-zlib --extra-cflags=-O1
+          make -j4 install
+      - run: |
+          python3 -m unittest discover -s tests
+          mkdir -p bin
+          gcc -O2 -Wall -Wextra -Iengine -I/tmp/static/include -I/usr/include/libdrm engine/*.c -L/tmp/static/lib -lavformat -lavcodec -lswresample -lavutil -ldrm -lgbm -lEGL -lGLESv2 -lva -lva-drm -lpulse -lm -lpthread -lz -ldl -o bin/deckrec-engine
+          strip bin/deckrec-engine
+          bin/deckrec-engine --capabilities
+          if [ -c /dev/dri/renderD128 ]; then python3 -m unittest discover -s tests; fi
+          cargo build --locked --release --manifest-path rust/Cargo.toml
+          cp rust/target/release/deckrec-core bin/
+          npm ci --legacy-peer-deps --ignore-scripts
+          npm run typecheck
+          npm run build
+          bash scripts/package.sh
+          unzip -t dist-release/*.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DeckRec-Pro-412-test
+          path: dist-release/*.zip
+
+
