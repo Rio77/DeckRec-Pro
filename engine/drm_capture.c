@@ -289,11 +289,8 @@ static void close_gem_handle(int fd, uint32_t handle) {
 static int cmp_planes_zpos(const void *a, const void *b) {
     const CapturedPlane *pa = (const CapturedPlane *)a;
     const CapturedPlane *pb = (const CapturedPlane *)b;
-    /* Primary below everything else if zpos ties */
-    if (pa->zpos != pb->zpos) return (pa->zpos < pb->zpos) ? -1 : 1;
-    int ra = (pa->plane_type == 1) ? 0 : (pa->plane_type == 0 ? 1 : 2);
-    int rb = (pb->plane_type == 1) ? 0 : (pb->plane_type == 0 ? 1 : 2);
-    return ra - rb;
+    if (pa->zpos != pb->zpos) return pa->zpos < pb->zpos ? -1 : 1;
+    return (pa->plane_id > pb->plane_id) - (pa->plane_id < pb->plane_id);
 }
 
 int drm_capture_grab(DrmCapture *cap, int include_overlays, int include_cursor,
@@ -322,6 +319,8 @@ int drm_capture_grab(DrmCapture *cap, int include_overlays, int include_cursor,
 
         int ptype = 1;
         uint64_t zpos = 0;
+        bool has_zpos = false, coverage = false, ignore_alpha = false, unknown = false;
+        uint16_t alpha = UINT16_MAX;
         uint64_t plane_rot = DRM_MODE_ROTATE_0;
         int64_t crtc_x = 0, crtc_y = 0;
         uint64_t crtc_w = out_frame->crtc_w, crtc_h = out_frame->crtc_h;
@@ -335,7 +334,19 @@ int drm_capture_grab(DrmCapture *cap, int include_overlays, int include_cursor,
                 if (!pr) continue;
                 uint64_t val = props->prop_values[j];
                 if (strcmp(pr->name, "type") == 0) ptype = (int)val;
-                else if (strcmp(pr->name, "zpos") == 0) zpos = val;
+                else if (strcmp(pr->name, "zpos") == 0) { zpos = val; has_zpos = true; }
+                else if (!strcmp(pr->name, "alpha")) alpha = (uint16_t)val;
+                else if (!strcmp(pr->name, "pixel blend mode")) {
+                    unknown = true;
+                    for (int k = 0; k < pr->count_enums; ++k) {
+                        if (pr->enums[k].value != val) continue;
+                        const char *mode = pr->enums[k].name;
+                        coverage = !strcmp(mode, "Coverage");
+                        ignore_alpha = !strcmp(mode, "None");
+                        unknown = !coverage && !ignore_alpha && strcmp(mode, "Pre-multiplied");
+                        break;
+                    }
+                }
                 else if (strcmp(pr->name, "rotation") == 0) plane_rot = val;
                 else if (strcmp(pr->name, "CRTC_X") == 0) crtc_x = (int64_t)(int32_t)val;
                 else if (strcmp(pr->name, "CRTC_Y") == 0) crtc_y = (int64_t)(int32_t)val;
@@ -354,7 +365,7 @@ int drm_capture_grab(DrmCapture *cap, int include_overlays, int include_cursor,
             plane_rot |= DRM_MODE_ROTATE_0;
         }
 
-        if ((ptype == 0 && !include_overlays) || (ptype == 2 && !include_cursor) ||
+        if (!alpha || (ptype == 0 && !include_overlays) || (ptype == 2 && !include_cursor) ||
             crtc_w == 0 || crtc_h == 0) {
             drmModeFreePlane(plane);
             continue;
@@ -373,9 +384,27 @@ int drm_capture_grab(DrmCapture *cap, int include_overlays, int include_cursor,
         cp.fb_w = fb2->width;
         cp.fb_h = fb2->height;
         cp.zpos = zpos;
+        cp.has_zpos = has_zpos;
+        cp.plane_id = plane->plane_id;
+        cp.alpha = alpha;
+        cp.coverage = coverage;
+        cp.unknown_blend = unknown;
         cp.plane_rotation = plane_rot;
         cp.plane_type = ptype;
-        cp.is_opaque = (ptype == 1);
+        cp.ignore_pixel_alpha = ignore_alpha;
+        switch (cp.fourcc) {
+        case DRM_FORMAT_XRGB8888: case DRM_FORMAT_XBGR8888:
+        case DRM_FORMAT_XRGB2101010: case DRM_FORMAT_XBGR2101010:
+        case DRM_FORMAT_RGB565: case DRM_FORMAT_NV12:
+            cp.ignore_pixel_alpha = true;
+            break;
+        case DRM_FORMAT_ARGB8888: case DRM_FORMAT_ABGR8888:
+        case DRM_FORMAT_ARGB2101010: case DRM_FORMAT_ABGR2101010:
+            break;
+        default:
+            /* EGL provides alpha=1 for imported formats without an alpha channel. */
+            break;
+        }
 
         if (fb2->width > 0 && fb2->height > 0) {
             float sx = (float)(src_x >> 16);
@@ -450,6 +479,14 @@ int drm_capture_grab(DrmCapture *cap, int include_overlays, int include_cursor,
     drmModeFreePlaneResources(pres);
 
     if (out_frame->num_planes > 1) {
+        for (int j = 0; j < out_frame->num_planes; ++j) {
+            if (out_frame->planes[j].has_zpos) continue;
+            for (int k = 0; k < out_frame->num_planes; ++k) {
+                CapturedPlane *p = &out_frame->planes[k];
+                p->zpos = p->plane_type == 1 ? 0 : p->plane_type == 2 ? 2 : 1;
+            }
+            break;
+        }
         qsort(out_frame->planes, (size_t)out_frame->num_planes, sizeof(CapturedPlane), cmp_planes_zpos);
     }
     return (out_frame->num_planes > 0) ? 0 : -1;

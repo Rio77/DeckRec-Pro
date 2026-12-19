@@ -86,12 +86,16 @@ static const char *FRAG_BILINEAR_EXT =
     "uniform vec2 u_uv_min;\n"
     "uniform vec2 u_uv_max;\n"
     "uniform int u_opaque;\n"
+    "uniform float u_alpha;\n"
+    "uniform int u_coverage;\n"
     "varying vec2 v_uv;\n"
     "void main() {\n"
     "  vec2 uv = clamp(v_uv, u_uv_min, u_uv_max);\n"
     "  vec4 c = texture2D(u_tex, uv);\n"
     "  if (u_opaque == 1) c.a = 1.0;\n"
-    "  gl_FragColor = c;\n"
+    "  if (u_coverage == 1) c.rgb *= c.a;\n"
+    "  else c.rgb = min(c.rgb, vec3(c.a));\n"
+    "  gl_FragColor = c * u_alpha;\n"
     "}\n";
 
 /* 16-tap Catmull-Rom bicubic interpolation for crisp 720p/800p -> 1080p upscaling */
@@ -103,6 +107,8 @@ static const char *FRAG_BICUBIC_EXT =
     "uniform vec2 u_uv_min;\n"
     "uniform vec2 u_uv_max;\n"
     "uniform int u_opaque;\n"
+    "uniform float u_alpha;\n"
+    "uniform int u_coverage;\n"
     "varying vec2 v_uv;\n"
     "vec4 sample_catmull(vec2 uv) {\n"
     "  vec2 pos = uv * u_tex_size - 0.5;\n"
@@ -136,7 +142,9 @@ static const char *FRAG_BICUBIC_EXT =
     "void main() {\n"
     "  vec4 c = sample_catmull(clamp(v_uv, u_uv_min, u_uv_max));\n"
     "  if (u_opaque == 1) c.a = 1.0;\n"
-    "  gl_FragColor = c;\n"
+    "  if (u_coverage == 1) c.rgb *= c.a;\n"
+    "  else c.rgb = min(c.rgb, vec3(c.a));\n"
+    "  gl_FragColor = c * u_alpha;\n"
     "}\n";
 
 static const char *FRAG_2D =
@@ -799,8 +807,16 @@ int gl_vaapi_render_and_convert(GlVaapiPipeline *p,
         glActiveTexture(GL_TEXTURE0);
         for (int i = 0; i < frame->num_planes; i++) {
             const CapturedPlane *cp = &frame->planes[i];
+            /* Never classify the bottom image as optional by its DRM type alone. */
+            bool base = i == 0;
+            if (!base && cp->unknown_blend && cp->plane_type != 1 &&
+                (cp->crtc_w < 1.f || cp->crtc_h < 1.f || cp->plane_type == 2)) continue;
+            bool ignore = cp->ignore_pixel_alpha || cp->unknown_blend;
             EGLImageKHR img = import_dmabuf_plane(p, cp);
-            if (img == EGL_NO_IMAGE_KHR) continue;
+            if (img == EGL_NO_IMAGE_KHR) {
+                if (base) return -1;
+                continue;
+            }
 
             GLuint tex = 0;
             glGenTextures(1, &tex);
@@ -820,7 +836,9 @@ int gl_vaapi_render_and_convert(GlVaapiPipeline *p,
             GLuint prog = (upscaling && cp->plane_type == 1) ? p->prog_bicubic : p->prog_bilinear;
             glUseProgram(prog);
             glUniform1i(glGetUniformLocation(prog, "u_tex"), 0);
-            glUniform1i(glGetUniformLocation(prog, "u_opaque"), cp->is_opaque ? 1 : 0);
+            glUniform1i(glGetUniformLocation(prog, "u_opaque"), ignore ? 1 : 0);
+            glUniform1f(glGetUniformLocation(prog, "u_alpha"), cp->alpha / 65535.f);
+            glUniform1i(glGetUniformLocation(prog, "u_coverage"), cp->coverage ? 1 : 0);
 
             float half_px = 0.5f / (float)(cp->fb_w > 0 ? cp->fb_w : 1);
             float half_py = 0.5f / (float)(cp->fb_h > 0 ? cp->fb_h : 1);
@@ -833,7 +851,7 @@ int gl_vaapi_render_and_convert(GlVaapiPipeline *p,
                             (float)cp->fb_w, (float)cp->fb_h);
             }
 
-            if (cp->is_opaque) {
+            if (base || (ignore && cp->alpha == UINT16_MAX)) {
                 glDisable(GL_BLEND);
             } else {
                 glEnable(GL_BLEND);

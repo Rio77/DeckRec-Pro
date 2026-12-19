@@ -92,7 +92,9 @@ typedef struct {
     uint64_t zpos;
     uint64_t plane_rotation;              /* DRM_MODE_ROTATE_* / REFLECT_* bitmask */
     int plane_type;   /* 1=PRIMARY, 0=OVERLAY, 2=CURSOR */
-    bool is_opaque;   /* PRIMARY is opaque; overlays/cursor use premultiplied alpha */
+    uint32_t plane_id;
+    uint16_t alpha;
+    bool has_zpos, ignore_pixel_alpha, coverage, unknown_blend;
 } CapturedPlane;
 
 typedef struct {

@@ -747,7 +747,7 @@ const Content: React.FC<{ isDirectTab?: boolean }> = ({ isDirectTab }) => {
                   color: "#94a3b8",
                 }}
               >
-                v4.1
+                v4.1.1 test
               </span>
             )}
           </div>
@@ -989,7 +989,7 @@ export default definePlugin(() => {
 
   return {
     name: T.title,
-    version: "4.1.0",
+    version: "4.1.1-test.1",
     icon: <FaVideo />,
     content: <Content />,
     onDismount() {
