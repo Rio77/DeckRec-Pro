@@ -229,7 +229,7 @@ mod linux_daemon {
     }
 
     extern "C" {
-        fn open(pathname: *const i8, flags: i32) -> i32;
+        fn open(pathname: *const i8, flags: i32, ...) -> i32;
         fn close(fd: i32) -> i32;
         fn read(fd: i32, buf: *mut u8, count: usize) -> isize;
         fn ioctl(fd: i32, request: usize, ...) -> i32;
