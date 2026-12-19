@@ -125,7 +125,7 @@ function buildStrings(isEs: boolean) {
       master_ultra: isEs ? "Master Máxima Calidad (MKV QP13 + FLAC)" : "Master Ultra (MKV QP13 + FLAC)",
     },
     overlays: isEs ? "Incluir superposiciones de Steam" : "Include Steam Overlays",
-    overlaysDesc: isEs ? "Graba estadísticas y avisos cuando Steam los muestra en capas separadas." : "Record stats and notifications when Steam displays them on separate layers.",
+    overlaysDesc: isEs ? "Graba estadísticas (FPS, RAM, etc.) y avisos cuando Steam los muestra en capas separadas." : "Record stats (FPS, RAM, etc.) and notifications when Steam displays them on separate layers.",
     audioSystem: isEs ? "Grabar audio del sistema" : "Record System Audio",
     audioMic: isEs ? "Mezclar micrófono" : "Mix Microphone",
     micGain: isEs ? "Ganancia de micrófono" : "Microphone Gain",

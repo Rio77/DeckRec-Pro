@@ -12,7 +12,7 @@ import zipfile
 
 root = Path(sys.argv[1])
 pkg = json.loads((root / "package.json").read_text(encoding="utf-8"))
-version = str(pkg.get("version") or "4.1.0")
+version = str(pkg.get("version") or "4.1.1")
 out = root / "dist-release" / f"DeckRec-Pro-v{version}.zip"
 if out.exists():
     out.unlink()

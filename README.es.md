@@ -66,7 +66,7 @@ Plugin de grabación, edición y exportación inalámbrica para **Decky Loader**
 ## Instalación en Steam Deck
 
 ### Desde ZIP (sin terminal)
-1. Descarga `DeckRec-Pro-v4.1.0.zip` desde la sección **Releases**.
+1. Descarga `DeckRec-Pro-v4.1.1.zip` desde la sección **Releases**.
 2. En Modo Gaming ve a **Decky → Ajustes (tuerca) → Desarrollador → Instalar plugin desde archivo ZIP** y elige el archivo descargado.
 
 ### Compilación desde código fuente
