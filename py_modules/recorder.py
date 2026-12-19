@@ -379,6 +379,8 @@ class RecorderManager:
 
         ret = proc.wait()
         result = self._finish_process(proc, ret)
+        if ret in (42, 43):
+            auto_reason = "DISPLAY_LOST" if ret == 42 else "CAPTURE_FAILED"
         if auto_reason and self._on_auto_stop is not None:
             try:
                 self._on_auto_stop(auto_reason, result)

@@ -320,6 +320,13 @@ static int cmp_planes_zpos(const void *a, const void *b) {
 
 /* A CRTC may be reused for another output. Recheck the original binding
  * after acquiring buffers, including the EDID blob on external displays. */
+static bool same_monitor(const drmModePropertyBlobRes *original,
+                         const drmModePropertyBlobRes *current) {
+    return current && current->length >= 128 && current->data &&
+        (!original || (original->length == current->length &&
+         !memcmp(original->data, current->data, current->length)));
+}
+
 static bool bound_output(DrmCapture *cap) {
     drmModeObjectProperties *p = drmModeObjectGetProperties(cap->fd, cap->connector,
                                                           DRM_MODE_OBJECT_CONNECTOR);
@@ -342,9 +349,7 @@ static bool bound_output(DrmCapture *cap) {
     if (cap->edid_id == id) return true;
     drmModePropertyBlobRes *blob = drmModeGetPropertyBlob(cap->fd, id);
     if (!blob) return false;
-    bool ok = blob->length >= 128 && blob->data && (!cap->edid ||
-        (cap->edid->length == blob->length &&
-         !memcmp(cap->edid->data, blob->data, blob->length)));
+    bool ok = same_monitor(cap->edid, blob);
     if (ok) {
         if (cap->edid) drmModeFreePropertyBlob(cap->edid);
         cap->edid = blob;
@@ -376,7 +381,10 @@ int drm_capture_grab(DrmCapture *cap, int include_overlays, int include_cursor,
     bool missing_base = false;
     for (uint32_t i = 0; i < pres->count_planes && out_frame->num_planes < DECKREC_MAX_PLANES; i++) {
         drmModePlane *plane = drmModeGetPlane(cap->fd, pres->planes[i]);
-        if (!plane) continue;
+        if (!plane) {
+            cap->until = 0;
+            continue;
+        }
         if (plane->crtc_id != crtc_id || plane->fb_id == 0) {
             drmModeFreePlane(plane);
             continue;
@@ -393,6 +401,11 @@ int drm_capture_grab(DrmCapture *cap, int include_overlays, int include_cursor,
 
         drmModeObjectProperties *props =
             drmModeObjectGetProperties(cap->fd, plane->plane_id, DRM_MODE_OBJECT_PLANE);
+        if (!props) {
+            drmModeFreePlane(plane);
+            missing_base = true;
+            continue;
+        }
         if (props) {
             for (uint32_t j = 0; j < props->count_props; j++) {
                 drmModePropertyRes *pr = property(cap, props->props[j]);

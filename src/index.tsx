@@ -939,6 +939,8 @@ export default definePlugin(() => {
     if (payload.action === "auto_stopped") {
       dismissNotice();
       const body =
+        payload.reason === "DISPLAY_LOST" ? T.captureNotice("Display disconnected.") :
+        payload.reason === "CAPTURE_FAILED" ? T.captureNotice("Capture interrupted.") :
         payload.reason === "LOW_DISK"
           ? T.toastAutoStopLowDisk
           : payload.reason === "MAX_DURATION"

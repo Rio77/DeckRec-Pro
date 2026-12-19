@@ -170,6 +170,9 @@ AudioCapture *audio_capture_start(MuxSink *mux_sink,
                                   float mic_gain,
                                   int separate_audio_tracks,
                                   int selftest_tone);
+static inline bool display_wait_expired(uint64_t since, uint64_t now) {
+    return since && now - since >= 5000000000ULL;
+}
 const char *drm_capture_node(DrmCapture *cap);
 void audio_capture_mute(AudioCapture *ac, bool mute);
 void audio_capture_stop_and_flush(AudioCapture *ac);

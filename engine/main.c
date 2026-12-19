@@ -458,7 +458,7 @@ int main(int argc, char **argv) {
     }
 
     if (cfg.print_capabilities) {
-        printf("{\"version\":\"3.4.0\",\"fps_options\":[30,40,45,60,90],"
+        printf("{\"version\":\"4.1.2-test.1\",\"fps_options\":[30,40,45,60,90],"
                "\"mic_gain\":true,\"separate_audio_tracks\":true,\"replay_buffer\":true}\n");
         return 0;
     }
@@ -677,7 +677,7 @@ int main(int argc, char **argv) {
         CapturedFrame cf;
         memset(&cf, 0, sizeof(cf));
         if (!cfg.selftest) {
-            if (lost_since && now_ns - lost_since >= 5000000000ULL) {
+            if (display_wait_expired(lost_since, now_ns)) {
                 result = 42;
                 break;
             }
@@ -702,7 +702,7 @@ int main(int argc, char **argv) {
             last_planes = cfg.include_overlays ? 2 : 1;
         }
 
-        if (av_hwframe_get_buffer(venc->hw_frames_ctx, hw_frame, 0) < 0) {
+        if (!hw_frame || av_hwframe_get_buffer(venc->hw_frames_ctx, hw_frame, 0) < 0) {
             if (!cfg.selftest) drm_capture_release_frame(&cf);
             result = 43;
             break;
