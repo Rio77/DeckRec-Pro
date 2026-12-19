@@ -66,7 +66,7 @@ Plugin de grabación, edición y exportación inalámbrica para **Decky Loader**
 ## Instalación en Steam Deck
 
 ### Desde ZIP (sin terminal)
-1. Descarga `DeckRec-Pro-v4.1.1.zip` desde la sección **Releases**.
+1. Descarga `DeckRec-Pro-v4.1.2.zip` desde la sección **Releases**.
 2. En Modo Gaming ve a **Decky → Ajustes (tuerca) → Desarrollador → Instalar plugin desde archivo ZIP** y elige el archivo descargado.
 
 ### Compilación desde código fuente
@@ -75,3 +75,7 @@ Requiere `podman` y `python3` en SteamOS / Linux:
 bash scripts/build_steamdeck.sh
 sudo ./install.sh
 ```
+
+## Créditos
+
+Gracias a [ngryPie](https://github.com/ngrypie/DeckRec-Pro/tree/fix/egpu-render-node) por las mejoras de selección de GPU y caché de pantalla de su fork, que inspiraron la implementación de DeckRec Pro 4.1.2.

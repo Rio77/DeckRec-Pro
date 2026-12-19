@@ -458,7 +458,7 @@ int main(int argc, char **argv) {
     }
 
     if (cfg.print_capabilities) {
-        printf("{\"version\":\"4.1.2-test.1\",\"fps_options\":[30,40,45,60,90],"
+        printf("{\"version\":\"4.1.2\",\"fps_options\":[30,40,45,60,90],"
                "\"mic_gain\":true,\"separate_audio_tracks\":true,\"replay_buffer\":true}\n");
         return 0;
     }
