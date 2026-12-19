@@ -24,7 +24,7 @@ jobs:
           make -j4 install
       - run: |
           python3 -m unittest discover -s tests
-          gcc -O2 -ffunction-sections -Wl,--gc-sections -I/tmp/static/include -I/usr/include/libdrm tests/display_session.c -o /tmp/display-test
+          gcc -O2 -ffunction-sections -Wl,--gc-sections -I/tmp/static/include -I/usr/include/libdrm tests/display_session.c -ldrm -o /tmp/display-test
           /tmp/display-test
           mkdir -p bin
           gcc -O2 -Wall -Wextra -Iengine -I/tmp/static/include -I/usr/include/libdrm engine/*.c -L/tmp/static/lib -lavformat -lavcodec -lswresample -lavutil -ldrm -lgbm -lEGL -lGLESv2 -lva -lva-drm -lpulse -lm -lpthread -lz -ldl -o bin/deckrec-engine
